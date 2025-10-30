@@ -27,7 +27,7 @@ app.use(rateLimiter);
 app.use(requestLogger);
 
 // Routes
-app.use("/health-check", healthCheckRouter);
+app.use("/healthz", healthCheckRouter);
 app.use("/users", userRouter);
 
 // Swagger UI

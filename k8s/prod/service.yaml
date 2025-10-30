@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: express-kube-svc
+  namespace: prod
+spec:
+  type: LoadBalancer
+  selector:
+    app: express-kube
+  ports:
+    - port: 80
+      targetPort: 3000

@@ -1,35 +1,50 @@
-# Base stage with pnpm setup
-FROM node:23.11.1-slim AS base
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
-RUN corepack enable
+# ===========================
+# 1️⃣ BUILD STAGE
+# ===========================
+FROM node:20-alpine AS builder
+
+# Set working directory
 WORKDIR /app
 
-# Production dependencies stage
-FROM base AS prod-deps
-COPY package.json pnpm-lock.yaml ./
-# Install only production dependencies
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --prod --frozen-lockfile --ignore-scripts
+# Copy only package files first (for better caching)
+COPY package*.json ./
 
-# Build stage - install all dependencies and build
-FROM base AS build
-COPY package.json pnpm-lock.yaml ./
-# Install all dependencies (including dev dependencies)
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
+# Install all deps (including devDeps for TypeScript)
+RUN npm ci
+
+# Copy full source
 COPY . .
-RUN pnpm run build
 
-# Final stage - combine production dependencies and build output
-FROM node:23.11.1-alpine AS runner
+# Build TypeScript to JavaScript
+RUN npm run build
+
+# ===========================
+# 2️⃣ RUNTIME STAGE
+# ===========================
+FROM node:20-alpine AS runner
+
+# Create non-root user for security
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
 WORKDIR /app
-COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/dist ./dist
 
-# Use the node user from the image
-USER node
+# Copy only production dependencies
+COPY package*.json ./
+RUN npm ci --only=production
 
-# Expose port 8080
-EXPOSE 8080
+# Copy built JS from builder
+COPY --from=builder /app/dist ./dist
 
-# Start the server
+# Change ownership (so non-root user can access)
+RUN chown -R appuser:appgroup /app
+
+USER appuser
+
+# Set NODE_ENV to production
+ENV NODE_ENV=production
+ENV PORT=3000
+
+EXPOSE 3000
+
+# Start the compiled app
 CMD ["node", "dist/index.js"]
